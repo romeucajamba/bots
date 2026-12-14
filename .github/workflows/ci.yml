@@ -1,0 +1,28 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: company_ops
+          POSTGRES_PASSWORD: company_ops
+          POSTGRES_DB: company_ops
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U company_ops" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-secret
+      DATABASE_URL: postgresql://company_ops:company_ops@localhost:5432/company_ops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check . --exclude "*/migrations/*"
+      - run: uv run python manage.py makemigrations --check --dry-run
+      - run: uv run pytest -q

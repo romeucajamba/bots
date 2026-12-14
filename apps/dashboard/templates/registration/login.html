@@ -1,0 +1,25 @@
+{% load static %}<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · Company Ops</title>
+  <link rel="stylesheet" href="{% static 'dashboard/css/discord.css' %}">
+</head>
+<body>
+<div class="login">
+  <form class="card" method="post">
+    {% csrf_token %}
+    <h1>Company Ops</h1>
+    <p class="sub">Entra para ver o progresso da equipa</p>
+    <label for="id_username">Utilizador</label>
+    <input type="text" name="username" id="id_username" autofocus autocomplete="username" required>
+    <label for="id_password">Palavra-passe</label>
+    <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+    {% if form.errors %}<div class="errors" role="alert">Credenciais inválidas.</div>{% endif %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="btn" type="submit">Entrar</button>
+  </form>
+</div>
+</body>
+</html>

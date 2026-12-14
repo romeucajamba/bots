@@ -1,0 +1,22 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Dailys · Company Ops{% endblock %}
+{% block heading %}dailys{% endblock %}
+{% block content %}
+{% if scope == "own" %}<p class="note" style="margin-top:0">A mostrar apenas os teus registos.</p>{% endif %}
+{% for r in reports %}
+<article class="message">
+  <div class="avatar">{{ r.member.display_name|slice:":1"|upper }}</div>
+  <div>
+    <div><span class="author">{{ r.member.display_name }}</span><span class="time">{{ r.submitted_at|date:"d/m/Y H:i" }}</span></div>
+    <div class="embed {{ r.blocker_status|lower }}">
+      <div class="field"><div class="field-name">Trabalho realizado</div><div class="field-value">{{ r.completed_work }}</div></div>
+      {% if r.next_priorities %}<div class="field"><div class="field-name">Próximas prioridades</div><div class="field-value">{{ r.next_priorities }}</div></div>{% endif %}
+      <div class="field"><div class="field-name">Bloqueio</div><div class="field-value"><span class="badge">{{ r.get_blocker_status_display }}</span></div></div>
+      {% if r.team_notes %}<div class="field"><div class="field-name">Notas</div><div class="field-value">{{ r.team_notes }}</div></div>{% endif %}
+    </div>
+  </div>
+</article>
+{% empty %}
+<p class="empty">Nenhum daily submetido em {{ day|date:"d/m/Y" }}.</p>
+{% endfor %}
+{% endblock %}

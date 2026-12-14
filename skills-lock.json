@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "skills": {
+    "commiter-skill": {
+      "source": "EliseuGaspar/commiter-skill",
+      "sourceType": "github",
+      "skillPath": "skills/commiter-skill/SKILL.md",
+      "computedHash": "fd7f12963897ec62433b7dc4fa06d0abc86b6319eccdf2bbbb07ed97c59e0f76"
+    },
+    "evolutionary-design-patterns": {
+      "source": "EliseuGaspar/evolutionary-design-patterns",
+      "sourceType": "github",
+      "skillPath": "skills/evolutionary-design-patterns/SKILL.md",
+      "computedHash": "c076585419c5bc549edd51ec173be75bd1cdcee48895c34725cfce64425a5980"
+    }
+  }
+}

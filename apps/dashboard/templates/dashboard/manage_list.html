@@ -1,0 +1,20 @@
+{% extends "dashboard/base.html" %}
+{% block title %}{{ title|capfirst }} · Company Ops{% endblock %}
+{% block content %}
+<div class="toolbar">
+  {% if new_url %}<a class="btn" href="{{ new_url }}">{{ new_label }}</a>{% endif %}
+</div>
+{% if rows %}
+<table class="table">
+  <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}{% if edit_name %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for obj, cells in rows %}
+    <tr>{% for c in cells %}<td>{{ c }}</td>{% endfor %}
+      {% if edit_name %}<td class="actions"><a class="link" href="{% url edit_name obj.pk %}">Editar</a></td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">Ainda não há registos.</p>
+{% endif %}
+{% endblock %}

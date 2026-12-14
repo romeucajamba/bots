@@ -1,0 +1,26 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Visão geral · Company Ops{% endblock %}
+{% block heading %}visão-geral{% endblock %}
+{% block content %}
+{% if summary %}
+<div class="stats">
+  <div class="stat"><div class="label">Elegíveis</div><div class="value">{{ summary.eligible }}</div><div class="hint">membros ativos com daily</div></div>
+  <div class="stat ok"><div class="label">Submetidos</div><div class="value">{{ summary.submitted }}</div><div class="hint">{{ summary.work_date|date:"d/m/Y" }}</div></div>
+  <div class="stat"><div class="label">Por submeter</div><div class="value">{{ summary.awaiting }}</div><div class="hint">não indica ausência nem falta de trabalho</div></div>
+  <div class="stat warn"><div class="label">Precisam de ajuda</div><div class="value">{{ summary.needs_help }}</div></div>
+  <div class="stat danger"><div class="label">Bloqueados</div><div class="value">{{ summary.blocked }}</div></div>
+</div>
+{% else %}
+<p class="empty">Não tens acesso ao resumo operacional. Usa a secção de dailys.</p>
+{% endif %}
+
+{% if failures is not None %}
+<h2 class="section">Falhas de entrega</h2>
+{% for d in failures %}
+  <div class="list-row"><span>{{ d.get_kind_display }}{% if d.recipient %} · {{ d.recipient.display_name }}{% endif %}</span><span class="badge">{{ d.last_error_code|default:"erro" }}</span></div>
+{% empty %}
+  <p class="empty">Sem falhas técnicas neste dia.</p>
+{% endfor %}
+<p class="note">Uma DM falhada é um problema técnico, não um daily em falta.</p>
+{% endif %}
+{% endblock %}

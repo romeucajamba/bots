@@ -1,0 +1,21 @@
+{% extends "dashboard/base.html" %}
+{% block title %}{{ form_title }} · Company Ops{% endblock %}
+{% block heading %}{{ form_title }}{% endblock %}
+{% block content %}
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% for field in form %}
+  <div class="row {% if field.errors %}has-error{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="errors" role="alert">{{ e }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+  <div class="form-actions">
+    <button class="btn" type="submit">Guardar</button>
+    {% if back_url %}<a class="link" href="{{ back_url }}">Cancelar</a>{% endif %}
+  </div>
+</form>
+{% endblock %}
