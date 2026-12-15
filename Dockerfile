@@ -107,6 +107,7 @@ CMD ["gunicorn", "config.wsgi:application", \
      "--workers", "2", \
      "--threads", "4", \
      "--worker-tmp-dir", "/dev/shm", \
+     "--no-control-socket", \
      "--timeout", "30", \
      "--graceful-timeout", "30", \
      "--keep-alive", "5", \

@@ -72,6 +72,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    user: "999:999"
     restart: unless-stopped
     command:
       - redis-server
@@ -104,7 +105,7 @@ services:
     <<: *app-common
     profiles: ["ops"]
     restart: "no"
-    command: ["python", "manage.py", "migrate", "--noinput"]
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_superuser"]
     healthcheck:
       disable: true
 
