@@ -21,7 +21,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--timeout",
             type=int,
-            default=int(os.environ.get("DB_WAIT_TIMEOUT", "30")),
+            default=int((os.environ.get("DB_WAIT_TIMEOUT") or "").strip() or "30"),
             help="Seconds to wait for the database to become reachable (default: 30).",
         )
 

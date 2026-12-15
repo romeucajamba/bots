@@ -76,6 +76,13 @@ services:
     environment:
       <<: *app-env
       DJANGO_DB_CONN_MAX_AGE: ${DJANGO_DB_CONN_MAX_AGE:-60}
+      RUN_WORKER: "false"
+      RUN_BEAT: "false"
+      RUN_BOT: "false"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-${SERVICE_FQDN_WEB_8000:-localhost,127.0.0.1}}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-${SERVICE_URL_WEB_8000:-}}
+      SERVICE_FQDN_WEB_8000: ${SERVICE_FQDN_WEB_8000:-}
+      SERVICE_URL_WEB_8000: ${SERVICE_URL_WEB_8000:-}
     expose:
       - "8000"
     mem_limit: 512m

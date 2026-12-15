@@ -10,14 +10,14 @@ env = environ.Env(
     DJANGO_CSRF_TRUSTED_ORIGINS=(list, []),
     DJANGO_USE_HTTPS=(bool, False),
     DJANGO_SECURE_SSL_REDIRECT=(bool, False),
-    DJANGO_DB_CONN_MAX_AGE=(int, 0),
+    DJANGO_DB_CONN_MAX_AGE=(str, "0"),
     ORGANIZATION_TIMEZONE=(str, "Africa/Luanda"),
     DISCORD_BOT_TOKEN=(str, ""),
     DISCORD_GUILD_ID=(str, ""),
     DISCORD_REPORTS_CHANNEL_ID=(str, ""),
     DISCORD_ANNOUNCEMENTS_CHANNEL_ID=(str, ""),
     DAILY_SEND_TIME=(str, "09:00"),
-    DAILY_MAX_REMINDERS=(int, 2),
+    DAILY_MAX_REMINDERS=(str, "2"),
     CELERY_BROKER_URL=(str, "redis://localhost:6379/0"),
 )
 _env_file = BASE_DIR / ".env"
@@ -25,15 +25,21 @@ if _env_file.is_file():
     environ.Env.read_env(_env_file)
 
 
-def _optional_int(value: str) -> int:
-    """Blank env values (as in .env.example) mean "not configured"."""
-    return int(value) if value.strip() else 0
+def _optional_int(value: str, default: int = 0) -> int:
+    """Blank env values (common in PaaS/Coolify and .env.example) fall back to default."""
+    cleaned = str(value).strip()
+    return int(cleaned) if cleaned else default
+
+
+def _str_or_default(value: str, default: str) -> str:
+    cleaned = str(value).strip()
+    return cleaned if cleaned else default
 
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env("DJANGO_DEBUG")
-ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
-CSRF_TRUSTED_ORIGINS = env("DJANGO_CSRF_TRUSTED_ORIGINS")
+ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS") or ["localhost", "127.0.0.1"]
+CSRF_TRUSTED_ORIGINS = [origin for origin in env("DJANGO_CSRF_TRUSTED_ORIGINS") if origin.strip()]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -84,7 +90,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {"default": env.db("DATABASE_URL")}
-DATABASES["default"]["CONN_MAX_AGE"] = env("DJANGO_DB_CONN_MAX_AGE")
+DATABASES["default"]["CONN_MAX_AGE"] = _optional_int(env("DJANGO_DB_CONN_MAX_AGE"), 0)
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -101,7 +107,7 @@ USE_I18N = True
 USE_TZ = True
 # Server clock stays UTC; the organization timezone is explicit and separate.
 TIME_ZONE = "UTC"
-ORGANIZATION_TIMEZONE = env("ORGANIZATION_TIMEZONE")
+ORGANIZATION_TIMEZONE = _str_or_default(env("ORGANIZATION_TIMEZONE"), "Africa/Luanda")
 
 LOGIN_URL = "dashboard:login"
 LOGIN_REDIRECT_URL = "dashboard:overview"
@@ -140,11 +146,11 @@ DISCORD_REPORTS_CHANNEL_ID = _optional_int(env("DISCORD_REPORTS_CHANNEL_ID"))
 DISCORD_ANNOUNCEMENTS_CHANNEL_ID = _optional_int(env("DISCORD_ANNOUNCEMENTS_CHANNEL_ID"))
 
 # Daily defaults; can be overridden by DailyConfig in the database.
-DAILY_SEND_TIME = env("DAILY_SEND_TIME")
-DAILY_MAX_REMINDERS = env("DAILY_MAX_REMINDERS")
+DAILY_SEND_TIME = _str_or_default(env("DAILY_SEND_TIME"), "09:00")
+DAILY_MAX_REMINDERS = _optional_int(env("DAILY_MAX_REMINDERS"), 2)
 
 # Celery: broker holds queued work; PostgreSQL stays the source of truth.
-CELERY_BROKER_URL = env("CELERY_BROKER_URL")
+CELERY_BROKER_URL = _str_or_default(env("CELERY_BROKER_URL"), "redis://localhost:6379/0")
 CELERY_TIMEZONE = "UTC"
 CELERY_TASK_ACKS_LATE = True  # re-deliver if a worker dies mid-task; tasks are idempotent
 CELERY_TASK_REJECT_ON_WORKER_LOST = True

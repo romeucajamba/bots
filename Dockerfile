@@ -29,9 +29,11 @@ COPY config/ ./config/
 COPY apps/ ./apps/
 
 # 3. Pre-compile application bytecode and collect compressed static files.
-#    Dummy env vars are scoped strictly to this RUN command and never persist in ENV/layers.
+#    Use `env -i` so PaaS build-time ARG/ENV values (e.g. Coolify blank vars) never break collectstatic.
 RUN /app/.venv/bin/python -m compileall -q config apps manage.py \
- && DJANGO_SECRET_KEY="build-only-collectstatic-placeholder" \
+ && env -i \
+    PATH="/app/.venv/bin:/usr/bin:/bin" \
+    DJANGO_SECRET_KEY="build-only-collectstatic-placeholder" \
     DATABASE_URL="sqlite:///:memory:" \
     /app/.venv/bin/python manage.py collectstatic --noinput --clear \
  && chmod -R a+rX,go-w /app/config /app/apps /app/manage.py /app/staticfiles
@@ -85,6 +87,7 @@ COPY --from=builder --chown=root:root /app/config /app/config
 COPY --from=builder --chown=root:root /app/apps /app/apps
 COPY --from=builder --chown=root:root /app/manage.py /app/manage.py
 COPY --chown=root:root --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chown=root:root --chmod=0755 docker-run-stack.py /usr/local/bin/docker-run-stack.py
 
 EXPOSE 8000
 
@@ -100,19 +103,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
 
-# Default process: production Gunicorn WSGI server (override CMD for bot, worker, beat, migrate).
-# Tune workers/threads at runtime via GUNICORN_CMD_ARGS without rebuilding the image.
-CMD ["gunicorn", "config.wsgi:application", \
-     "--bind", "0.0.0.0:8000", \
-     "--worker-class", "gthread", \
-     "--workers", "2", \
-     "--threads", "4", \
-     "--worker-tmp-dir", "/dev/shm", \
-     "--no-control-socket", \
-     "--timeout", "30", \
-     "--graceful-timeout", "30", \
-     "--keep-alive", "5", \
-     "--max-requests", "1000", \
-     "--max-requests-jitter", "100", \
-     "--access-logfile", "-", \
-     "--error-logfile", "-"]
+# Default process: single-container supervisor running web (Gunicorn :8000) plus
+# worker + beat (when CELERY_BROKER_URL is set) and Discord bot (when DISCORD_BOT_TOKEN is set).
+# Toggle services with RUN_WORKER / RUN_BEAT / RUN_BOT, or override CMD for single-process mode.
+CMD ["python", "/usr/local/bin/docker-run-stack.py"]

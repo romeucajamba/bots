@@ -114,3 +114,84 @@ def test_bootstrap_db_is_idempotent_and_preserves_data(db, monkeypatch):
     call_command("bootstrap_db", stdout=out)
     assert "No migrations to apply" in out.getvalue()
     assert User.objects.filter(pk=existing.pk, email="keep@example.com").exists()
+
+
+def test_settings_tolerates_blank_paas_env_vars():
+    import os
+    import subprocess
+    import sys
+
+    env = {
+        **os.environ,
+        "DJANGO_SECRET_KEY": "test-secret",
+        "DATABASE_URL": "sqlite:///:memory:",
+        "DJANGO_DB_CONN_MAX_AGE": "",
+        "DAILY_MAX_REMINDERS": "",
+        "ORGANIZATION_TIMEZONE": "",
+        "DAILY_SEND_TIME": "",
+        "CELERY_BROKER_URL": "",
+        "DJANGO_ALLOWED_HOSTS": "",
+        "DJANGO_CSRF_TRUSTED_ORIGINS": "",
+        "DB_WAIT_TIMEOUT": "",
+        "DJANGO_SETTINGS_MODULE": "config.settings",
+    }
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import django; django.setup(); "
+                "from django.conf import settings; "
+                "assert settings.DATABASES['default']['CONN_MAX_AGE'] == 0; "
+                "assert settings.DAILY_MAX_REMINDERS == 2; "
+                "assert settings.ORGANIZATION_TIMEZONE == 'Africa/Luanda'; "
+                "assert settings.ALLOWED_HOSTS == ['localhost', '127.0.0.1']; "
+                "assert settings.CSRF_TRUSTED_ORIGINS == []"
+            ),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_docker_run_stack_process_selection(monkeypatch):
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    script_path = Path(__file__).resolve().parent.parent / "docker-run-stack.py"
+    spec = importlib.util.spec_from_file_location("docker_run_stack", script_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    monkeypatch.setitem(sys.modules, spec.name, module)
+    spec.loader.exec_module(module)
+
+    web_only = module.build_process_specs(
+        env={"CELERY_BROKER_URL": "", "DISCORD_BOT_TOKEN": "", "GUNICORN_CMD_ARGS": ""}
+    )
+    assert [p.name for p in web_only] == ["web"]
+    assert "GUNICORN_CMD_ARGS" not in web_only[0].env
+
+    full_stack = module.build_process_specs(
+        env={
+            "CELERY_BROKER_URL": "redis://redis:6379/0",
+            "DISCORD_BOT_TOKEN": "token-123",
+            "CELERY_CONCURRENCY": "3",
+        }
+    )
+    assert [p.name for p in full_stack] == ["web", "worker", "beat", "bot"]
+    assert "--concurrency=3" in full_stack[1].cmd
+
+    disabled = module.build_process_specs(
+        env={
+            "CELERY_BROKER_URL": "redis://redis:6379/0",
+            "DISCORD_BOT_TOKEN": "token-123",
+            "RUN_WORKER": "false",
+            "RUN_BEAT": "false",
+            "RUN_BOT": "false",
+        }
+    )
+    assert [p.name for p in disabled] == ["web"]
