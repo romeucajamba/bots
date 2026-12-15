@@ -1,0 +1,21 @@
+# Default-deny build context: blocks .env, keys, git history, docs, tests,
+# dumps, and any accidental files from ever reaching the Docker daemon.
+*
+
+# Explicitly allow only production runtime inputs.
+!pyproject.toml
+!uv.lock
+!manage.py
+!config/
+!apps/
+
+# Re-exclude caches and sensitive patterns inside allowed trees.
+**/__pycache__/
+**/*.py[cod]
+**/*.pyo
+**/.DS_Store
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.sqlite3

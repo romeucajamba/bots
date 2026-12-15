@@ -34,6 +34,15 @@ def gateway():
 
 
 @pytest.fixture(autouse=True)
+def _simple_staticfiles(settings):
+    """Avoid requiring collectstatic before running tests."""
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+
+
+@pytest.fixture(autouse=True)
 def _eager_celery():
     from config.celery import app
 
