@@ -339,6 +339,7 @@ cp .env.example .env.prod
 docker build -t company-ops:prod .
 docker compose -f compose.prod.yaml --env-file .env.prod run --rm migrate
 docker compose -f compose.prod.yaml --env-file .env.prod up -d
+
 ```
 
 ---

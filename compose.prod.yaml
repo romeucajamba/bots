@@ -104,7 +104,14 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -d \"$$DATABASE_URL\""]
+      test:
+        - CMD-SHELL
+        - >-
+          rest="$${DATABASE_URL#*://}";
+          auth="$${rest%%/*}";
+          db="$${rest#*/}"; db="$${db%%\?*}"; db="$${db%%#*}";
+          user="$${auth%@*}"; user="$${user%%:*}";
+          pg_isready -h 127.0.0.1 -p 5432 -U "$$user" -d "$$db"
       interval: 10s
       timeout: 5s
       retries: 5
@@ -165,7 +172,27 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -u \"$$CELERY_BROKER_URL\" ping 2>/dev/null | grep -q PONG"]
+      test:
+        - CMD-SHELL
+        - >-
+          rest="$${CELERY_BROKER_URL#*://}";
+          auth="$${rest%%/*}";
+          pass_raw="";
+          case "$$auth" in
+            *@*)
+              userinfo="$${auth%@*}";
+              case "$$userinfo" in
+                *:*) pass_raw="$${userinfo#*:}" ;;
+                *)   pass_raw="$$userinfo" ;;
+              esac
+              ;;
+          esac;
+          if [ -n "$$pass_raw" ]; then
+            pass="$$(printf '%s' "$$pass_raw" | awk 'BEGIN{for(i=0;i<16;i++)h[sprintf("%X",i)]=h[sprintf("%x",i)]=i}{o="";for(i=1;i<=length($$0);i++){c=substr($$0,i,1);if(c=="%"&&i+2<=length($$0)){a=substr($$0,i+1,1);b=substr($$0,i+2,1);if((a in h)&&(b in h)){o=o sprintf("%c",h[a]*16+h[b]);i+=2;continue}}o=o c}printf "%s",o}')";
+            REDISCLI_AUTH="$$pass" redis-cli ping | grep -q PONG;
+          else
+            redis-cli ping | grep -q PONG;
+          fi
       interval: 10s
       timeout: 3s
       retries: 5
