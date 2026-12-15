@@ -1,12 +1,14 @@
-# Production reference stack for Company Ops.
+# Production stack for Company Ops (uses external/managed PostgreSQL & Redis
+# via DATABASE_URL and CELERY_BROKER_URL, e.g. Coolify database resources).
 #
-# Usage:
-#   1. Copy .env.example to .env.prod (outside Git) and fill strong secrets
-#      including DATABASE_URL (host `db`) and CELERY_BROKER_URL (host `redis`).
-#   2. Run migrations before/during deploy:
-#        docker compose -f compose.prod.yaml --env-file .env.prod run --rm migrate
-#   3. Start all 4 isolated processes (1 beat, 1 bot, N workers, N web):
-#        docker compose -f compose.prod.yaml --env-file .env.prod up -d
+# Usage (Coolify or Docker Compose):
+#   Required environment variables:
+#     - DJANGO_SECRET_KEY
+#     - DATABASE_URL        (e.g. postgres://user:pass@<pg-host>:5432/postgres)
+#     - CELERY_BROKER_URL   (e.g. redis://default:pass@<redis-host>:6379/0)
+#   Optional / production variables:
+#     - DJANGO_ALLOWED_HOSTS, DJANGO_CSRF_TRUSTED_ORIGINS, DJANGO_USE_HTTPS,
+#       DJANGO_SECURE_SSL_REDIRECT, DISCORD_*, DJANGO_SUPERUSER_*, etc.
 #
 # Put a TLS-terminating reverse proxy (Coolify/Traefik, Caddy, Nginx, or cloud LB)
 # in front of `web` on container port 8000 and set DJANGO_USE_HTTPS=True.
@@ -57,171 +59,10 @@ x-app-common: &app-common
   pids_limit: 256
   stop_grace_period: 35s
   environment: *app-env
-  depends_on:
-    db:
-      condition: service_healthy
-    redis:
-      condition: service_healthy
   networks:
-    - backend
+    - coolify
 
 services:
-  db:
-    image: postgres:15-alpine
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL required}
-    entrypoint:
-      - /bin/sh
-      - -eu
-      - -c
-      - |
-        urldecode() {
-          awk 'BEGIN { for (i = 0; i < 16; i++) h[sprintf("%X", i)] = h[sprintf("%x", i)] = i }
-          {
-            o = ""
-            for (i = 1; i <= length($$0); i++) {
-              c = substr($$0, i, 1)
-              if (c == "%" && i + 2 <= length($$0)) {
-                a = substr($$0, i + 1, 1); b = substr($$0, i + 2, 1)
-                if ((a in h) && (b in h)) { o = o sprintf("%c", h[a] * 16 + h[b]); i += 2; continue }
-              }
-              o = o c
-            }
-            printf "%s", o
-          }'
-        }
-        rest="$${DATABASE_URL#*://}"
-        auth="$${rest%%/*}"
-        path="$${rest#*/}"
-        path="$${path%%\?*}"
-        path="$${path%%#*}"
-        userinfo="$${auth%@*}"
-        if [ "$$userinfo" = "$$auth" ] || [ "$$path" = "$$rest" ] || [ -z "$$path" ]; then
-          echo "Invalid DATABASE_URL (expected postgresql://user:pass@db:5432/dbname)" >&2
-          exit 1
-        fi
-        user_raw="$${userinfo%%:*}"
-        pass_raw="$${userinfo#*:}"
-        if [ -z "$$user_raw" ] || [ "$$pass_raw" = "$$userinfo" ] || [ -z "$$pass_raw" ]; then
-          echo "DATABASE_URL must include username and password" >&2
-          exit 1
-        fi
-        export POSTGRES_USER="$$(printf '%s' "$$user_raw" | urldecode)"
-        export POSTGRES_PASSWORD="$$(printf '%s' "$$pass_raw" | urldecode)"
-        export POSTGRES_DB="$$(printf '%s' "$$path" | urldecode)"
-        unset DATABASE_URL
-        exec docker-entrypoint.sh "$$@"
-      - --
-    command: ["postgres"]
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - SETGID
-      - SETUID
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          rest="$${DATABASE_URL#*://}";
-          auth="$${rest%%/*}";
-          db="$${rest#*/}"; db="$${db%%\?*}"; db="$${db%%#*}";
-          user="$${auth%@*}"; user="$${user%%:*}";
-          pg_isready -h 127.0.0.1 -p 5432 -U "$$user" -d "$$db"
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    networks:
-      - backend
-
-  redis:
-    image: redis:7-alpine
-    user: "999:999"
-    restart: unless-stopped
-    environment:
-      CELERY_BROKER_URL: ${CELERY_BROKER_URL:?CELERY_BROKER_URL required}
-    entrypoint:
-      - /bin/sh
-      - -eu
-      - -c
-      - |
-        urldecode() {
-          awk 'BEGIN { for (i = 0; i < 16; i++) h[sprintf("%X", i)] = h[sprintf("%x", i)] = i }
-          {
-            o = ""
-            for (i = 1; i <= length($$0); i++) {
-              c = substr($$0, i, 1)
-              if (c == "%" && i + 2 <= length($$0)) {
-                a = substr($$0, i + 1, 1); b = substr($$0, i + 2, 1)
-                if ((a in h) && (b in h)) { o = o sprintf("%c", h[a] * 16 + h[b]); i += 2; continue }
-              }
-              o = o c
-            }
-            printf "%s", o
-          }'
-        }
-        rest="$${CELERY_BROKER_URL#*://}"
-        auth="$${rest%%/*}"
-        pass_raw=""
-        case "$$auth" in
-          *@*)
-            userinfo="$${auth%@*}"
-            case "$$userinfo" in
-              *:*) pass_raw="$${userinfo#*:}" ;;
-              *)   pass_raw="$$userinfo" ;;
-            esac
-            ;;
-        esac
-        set -- redis-server --maxmemory 128mb --maxmemory-policy noeviction --save ""
-        if [ -n "$$pass_raw" ]; then
-          pass="$$(printf '%s' "$$pass_raw" | urldecode)"
-          set -- "$$@" --requirepass "$$pass"
-        fi
-        unset CELERY_BROKER_URL
-        exec "$$@"
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          rest="$${CELERY_BROKER_URL#*://}";
-          auth="$${rest%%/*}";
-          pass_raw="";
-          case "$$auth" in
-            *@*)
-              userinfo="$${auth%@*}";
-              case "$$userinfo" in
-                *:*) pass_raw="$${userinfo#*:}" ;;
-                *)   pass_raw="$$userinfo" ;;
-              esac
-              ;;
-          esac;
-          if [ -n "$$pass_raw" ]; then
-            pass="$$(printf '%s' "$$pass_raw" | awk 'BEGIN{for(i=0;i<16;i++)h[sprintf("%X",i)]=h[sprintf("%x",i)]=i}{o="";for(i=1;i<=length($$0);i++){c=substr($$0,i,1);if(c=="%"&&i+2<=length($$0)){a=substr($$0,i+1,1);b=substr($$0,i+2,1);if((a in h)&&(b in h)){o=o sprintf("%c",h[a]*16+h[b]);i+=2;continue}}o=o c}printf "%s",o}')";
-            REDISCLI_AUTH="$$pass" redis-cli ping | grep -q PONG;
-          else
-            redis-cli ping | grep -q PONG;
-          fi
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    networks:
-      - backend
-
   migrate:
     <<: *app-common
     profiles: ["ops"]
@@ -239,9 +80,6 @@ services:
       - "8000"
     mem_limit: 512m
     cpus: 1.0
-    networks:
-      - backend
-      - edge
 
   bot:
     <<: *app-common
@@ -249,15 +87,8 @@ services:
     mem_limit: 256m
     cpus: 0.5
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
       web:
         condition: service_healthy
-    networks:
-      - backend
-      - edge
     healthcheck:
       test:
         - CMD
@@ -288,15 +119,8 @@ services:
     mem_limit: 512m
     cpus: 1.0
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
       web:
         condition: service_healthy
-    networks:
-      - backend
-      - edge
     healthcheck:
       test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME"]
       interval: 30s
@@ -317,10 +141,6 @@ services:
     mem_limit: 256m
     cpus: 0.25
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
       web:
         condition: service_healthy
     healthcheck:
@@ -341,9 +161,5 @@ services:
       start_period: 15s
 
 networks:
-  backend:
-    internal: true
-  edge:
-
-volumes:
-  pgdata:
+  coolify:
+    external: true
