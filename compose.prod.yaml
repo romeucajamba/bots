@@ -8,8 +8,8 @@
 #   3. Start all 4 isolated processes (1 beat, 1 bot, N workers, N web):
 #        docker compose -f compose.prod.yaml --env-file .env.prod up -d
 #
-# Put a TLS-terminating reverse proxy (Caddy, Nginx, Traefik, or cloud LB)
-# in front of `web` on 127.0.0.1:8000 and set DJANGO_USE_HTTPS=True.
+# Put a TLS-terminating reverse proxy (Coolify/Traefik, Caddy, Nginx, or cloud LB)
+# in front of `web` on container port 8000 and set DJANGO_USE_HTTPS=True.
 
 x-app-common: &app-common
   build:
@@ -214,8 +214,8 @@ services:
       DJANGO_DB_CONN_MAX_AGE: "60"
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL required}
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:?CELERY_BROKER_URL required}
-    ports:
-      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    expose:
+      - "8000"
     mem_limit: 512m
     cpus: 1.0
     networks:
