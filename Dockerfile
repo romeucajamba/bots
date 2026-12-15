@@ -84,6 +84,7 @@ COPY --from=builder --chown=root:root /app/staticfiles /app/staticfiles
 COPY --from=builder --chown=root:root /app/config /app/config
 COPY --from=builder --chown=root:root /app/apps /app/apps
 COPY --from=builder --chown=root:root /app/manage.py /app/manage.py
+COPY --chown=root:root --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8000
 
@@ -94,10 +95,10 @@ STOPSIGNAL SIGTERM
 # Pure-Python healthcheck against Django's /health/ (no curl/wget needed in image).
 # Sends a valid Host header derived from DJANGO_ALLOWED_HOSTS so strict production
 # ALLOWED_HOSTS (without 127.0.0.1) still passes health checks cleanly.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["python", "-c", "import os, sys, urllib.request; h = os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1').split(',')[0].strip().lstrip('.'); host = '127.0.0.1' if not h or h == '*' else h; req = urllib.request.Request('http://127.0.0.1:8000/health/', headers={'Host': host}); sys.exit(0 if urllib.request.urlopen(req, timeout=3).status == 200 else 1)"]
 
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
 
 # Default process: production Gunicorn WSGI server (override CMD for bot, worker, beat, migrate).
 # Tune workers/threads at runtime via GUNICORN_CMD_ARGS without rebuilding the image.

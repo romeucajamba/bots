@@ -97,3 +97,20 @@ def test_health_endpoint(client, db):
     response = client.get("/health/")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
+
+def test_bootstrap_db_is_idempotent_and_preserves_data(db, monkeypatch):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from apps.accounts.models import User
+
+    existing = User.objects.create_user(username="keepme", email="keep@example.com")
+    monkeypatch.delenv("DJANGO_SUPERUSER_USERNAME", raising=False)
+    monkeypatch.delenv("DJANGO_SUPERUSER_PASSWORD", raising=False)
+
+    out = StringIO()
+    call_command("bootstrap_db", stdout=out)
+    assert "No migrations to apply" in out.getvalue()
+    assert User.objects.filter(pk=existing.pk, email="keep@example.com").exists()

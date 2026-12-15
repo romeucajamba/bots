@@ -105,7 +105,7 @@ services:
     <<: *app-common
     profiles: ["ops"]
     restart: "no"
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_superuser"]
+    command: ["python", "manage.py", "bootstrap_db"]
     healthcheck:
       disable: true
 
@@ -129,6 +129,13 @@ services:
     command: ["python", "manage.py", "run_discord_bot"]
     mem_limit: 256m
     cpus: 0.5
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      web:
+        condition: service_healthy
     networks:
       - backend
       - edge
@@ -161,6 +168,13 @@ services:
       - --max-tasks-per-child=500
     mem_limit: 512m
     cpus: 1.0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      web:
+        condition: service_healthy
     networks:
       - backend
       - edge
@@ -183,6 +197,13 @@ services:
       - --schedule=/tmp/celerybeat-schedule
     mem_limit: 256m
     cpus: 0.25
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      web:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD

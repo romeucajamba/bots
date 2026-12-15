@@ -53,11 +53,13 @@ DJANGO_SUPERUSER_USERNAME=admin
 DJANGO_SUPERUSER_EMAIL=admin@tuaempresa.com
 DJANGO_SUPERUSER_PASSWORD=UmaPasswordForteAqui
 ```
-E executa (já está incluído no serviço `migrate` do [compose.prod.yaml](compose.prod.yaml)):
-```bash
-python manage.py migrate --noinput && python manage.py ensure_superuser
-```
-O comando `ensure_superuser` é **idempotente e seguro**: cria o utilizador apenas se ainda não existir, não altera passwords existentes, nunca faz log da password e não faz nada se as variáveis estiverem vazias. **Boa prática:** depois de o admin ser criado no primeiro deploy, remove `DJANGO_SUPERUSER_PASSWORD` das variáveis de ambiente da plataforma.
+E faz deploy / sobe o container `web`. No arranque do `web`, o [docker-entrypoint.sh](docker-entrypoint.sh) executa automaticamente `python manage.py bootstrap_db`, que:
+- Aguarda o PostgreSQL ficar acessível;
+- Adquire um **advisory lock** no PostgreSQL (evita conflitos se várias réplicas subirem ao mesmo tempo);
+- Aplica **apenas migrações pendentes** (`migrate --noinput` — cria tabelas se a BD estiver vazia ou adiciona apenas tabelas/alterações novas, sem nunca apagar tabelas nem sobrescrever dados existentes);
+- Executa `ensure_superuser` de forma idempotente (cria o admin apenas se ainda não existir, sem alterar passwords existentes nem fazer log de segredos).
+
+> **Controlo opcional:** o comportamento padrão (`AUTO_MIGRATE=auto`) corre `bootstrap_db` automaticamente no `web` (`gunicorn`) e ignora em `bot`, `worker` e `beat`. Para desativar (ex.: se o CI/CD correr migrações num passo separado), define `AUTO_MIGRATE=false`. **Boa prática:** depois de o admin ser criado no primeiro deploy, remove `DJANGO_SUPERUSER_PASSWORD` das variáveis de ambiente da plataforma.
 
 **Modo interativo (local ou terminal SSH/container):**
 ```bash

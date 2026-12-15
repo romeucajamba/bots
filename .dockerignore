@@ -6,6 +6,7 @@
 !pyproject.toml
 !uv.lock
 !manage.py
+!docker-entrypoint.sh
 !config/
 !apps/
 
